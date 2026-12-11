@@ -1,0 +1,9 @@
+.git
+.github
+.env
+data/*
+config/config.php
+signing-keys-PRIVATE
+*.key.pem
+PatchTracker_*.zip*
+screenshots

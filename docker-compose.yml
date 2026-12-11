@@ -1,0 +1,47 @@
+# PatchTracker with Docker Compose. Quick start:
+#   1. cp .env.example .env   and set the passwords
+#   2. docker compose up -d
+#   3. open http://<server>:8080 - the first visit creates the administrator account
+# Update: docker compose pull && docker compose up -d
+
+services:
+  db:
+    image: mariadb:11
+    restart: unless-stopped
+    environment:
+      MARIADB_DATABASE: patchtracker
+      MARIADB_USER: patchtracker
+      MARIADB_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in .env}
+      MARIADB_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:?set DB_ROOT_PASSWORD in .env}
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
+    volumes:
+      - db-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+
+  web:
+    image: ghcr.io/pellle87/patchtracker:${PATCHTRACKER_TAG:-latest}
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      PATCHTRACKER_DB_HOST: db
+      PATCHTRACKER_DB_NAME: patchtracker
+      PATCHTRACKER_DB_USER: patchtracker
+      PATCHTRACKER_DB_PASS: ${DB_PASSWORD:?set DB_PASSWORD in .env}
+      PATCHTRACKER_BASE_URL: ${BASE_URL:-}
+      TZ: ${TZ:-Europe/Stockholm}
+    ports:
+      - "${WEB_PORT:-8080}:80"
+    volumes:
+      - patchtracker-data:/data
+
+volumes:
+  db-data:
+  patchtracker-data:

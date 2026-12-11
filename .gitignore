@@ -1,0 +1,10 @@
+config/config.php
+data/*
+!data/.htaccess
+!data/.gitkeep
+signing-keys-PRIVATE/
+*.key.pem
+PatchTracker_*.zip
+PatchTracker_*.zip.sig
+.env
+.DS_Store
