@@ -45,9 +45,7 @@ if (is_post()) {
             break;
 
         case 'add_servers':
-            foreach (post_ids('servers') as $sid) {
-                Db::exec('INSERT IGNORE INTO checklist_items (checklist_id, server_id) SELECT ?, id FROM servers WHERE id = ?', [$id, $sid]);
-            }
+            Checklists::addItems($id, post_ids('servers'), post_ids('services'));
             audit('checklist_servers_added', $cl['title']);
             break;
 
@@ -76,24 +74,23 @@ if (is_post()) {
     redirect('checklist.php?id=' . $id);
 }
 
-$items = Db::all(
-    'SELECT ci.*, s.hostname, s.ip, s.os, s.environment, us.display_name AS done_by_name,
-            (SELECT MAX(ph.patched_at) FROM patch_history ph
-              WHERE ph.server_id = s.id AND (ci.history_id IS NULL OR ph.id <> ci.history_id)) AS last_patched
-     FROM checklist_items ci
-     JOIN servers s ON s.id = ci.server_id
-     LEFT JOIN users us ON us.id = ci.done_by
-     WHERE ci.checklist_id = ?
-     ORDER BY s.environment, s.hostname',
-    [$id]
-);
+$items = Checklists::items($id);
 $total = count($items);
 $done = count(array_filter($items, fn($i) => (int) $i['done'] === 1));
 $open = $cl['status'] === 'open';
 $editable = $canEdit && $open;
 
-$inList = array_map('intval', array_column($items, 'server_id'));
-$addable = $editable ? array_values(array_filter(Servers::all(true), fn($s) => !in_array((int) $s['id'], $inList, true))) : [];
+$excludeKeys = array_column($items, 'item_key');
+$addServers = $editable ? Servers::all(true) : [];
+$addServices = $editable ? Services::byServer() : [];
+$canAdd = false;
+foreach ($addServers as $srv) {
+    $keys = array_merge(['s:' . $srv['id']], array_map(fn($v) => 'v:' . $v['id'], $addServices[(int) $srv['id']] ?? []));
+    if (array_diff($keys, $excludeKeys)) {
+        $canAdd = true;
+        break;
+    }
+}
 
 Layout::header($cl['title'], 'checklists.php');
 ?>
@@ -128,7 +125,7 @@ Layout::header($cl['title'], 'checklists.php');
 
 <div class="card">
   <div class="progress big"><div class="progress-bar" id="cl-progress" data-done="<?= $done ?>" data-total="<?= $total ?>"></div></div>
-  <p class="center"><strong id="cl-count"><?= $done ?> / <?= $total ?></strong> <?= e(t('servrar patchade')) ?></p>
+  <p class="center"><strong id="cl-count"><?= $done ?> / <?= $total ?></strong> <?= e(t('patchade')) ?></p>
 </div>
 
 <div class="card no-pad">
@@ -136,9 +133,9 @@ Layout::header($cl['title'], 'checklists.php');
   <thead>
     <tr>
       <th class="check-col"><?= e(t('Klar')) ?></th>
-      <th><?= e(t('Server')) ?></th>
+      <th><?= e(t('Server / tjänst')) ?></th>
       <th><?= e(t('IP-adress')) ?></th>
-      <th><?= e(t('Operativsystem')) ?></th>
+      <th><?= e(t('OS / version')) ?></th>
       <th><?= e(t('Föregående patch')) ?></th>
       <th><?= e(t('Avbockad')) ?></th>
       <th><?= e(t('Notering')) ?></th>
@@ -150,11 +147,20 @@ Layout::header($cl['title'], 'checklists.php');
     <tr data-item="<?= (int) $it['id'] ?>" class="<?= $it['done'] ? 'done' : '' ?>">
       <td class="check-col">
         <input type="checkbox" class="item-check big-check" <?= $it['done'] ? 'checked' : '' ?> <?= $editable ? '' : 'disabled' ?>
-               aria-label="<?= e($it['hostname']) ?>">
+               aria-label="<?= e($it['service_id'] ? $it['service_name'] . ' – ' . $it['hostname'] : $it['hostname']) ?>">
       </td>
+      <?php if ($it['service_id']): ?>
+      <td class="indent-service">
+        <strong><?= e($it['service_name']) ?></strong> <span class="kind"><?= e(t('Tjänst')) ?></span>
+        <div class="small muted">↳ <?= e($it['hostname']) ?></div>
+      </td>
+      <td class="mono"><?= e($it['ip']) ?></td>
+      <td><?= e($it['service_version']) ?></td>
+      <?php else: ?>
       <td><strong><?= e($it['hostname']) ?></strong> <span class="small muted"><?= e($it['environment']) ?></span></td>
       <td class="mono"><?= e($it['ip']) ?></td>
       <td><?= e($it['os']) ?></td>
+      <?php endif; ?>
       <td class="small"><?= e(fmt_date($it['last_patched'])) ?></td>
       <td class="small done-info"><?= $it['done'] ? e(fmt_date($it['done_at'], true) . ' · ' . ($it['done_by_name'] ?? '')) : '' ?></td>
       <td>
@@ -197,14 +203,20 @@ Layout::header($cl['title'], 'checklists.php');
     <?php endif; ?>
   </div>
 
-  <?php if ($editable && $addable): ?>
+  <?php if ($editable && $canAdd): ?>
   <div class="card">
-    <h2><?= e(t('Lägg till servrar')) ?></h2>
+    <h2><?= e(t('Lägg till servrar eller tjänster')) ?></h2>
     <form method="post">
       <?= csrf_field() ?>
       <input type="hidden" name="id" value="<?= (int) $id ?>">
       <input type="hidden" name="action" value="add_servers">
-      <?php $servers = $addable; $selected = []; include __DIR__ . '/../src/partials/server_picker.php'; ?>
+      <?php
+      $servers = $addServers;
+      $servicesByServer = $addServices;
+      $selected = [];
+      $selectedServices = [];
+      include __DIR__ . '/../src/partials/server_picker.php';
+      ?>
       <button class="btn" type="submit"><?= e(t('Lägg till markerade')) ?></button>
     </form>
   </div>
@@ -218,7 +230,7 @@ Layout::header($cl['title'], 'checklists.php');
     <?= csrf_field() ?>
     <input type="hidden" name="id" value="<?= (int) $id ?>">
     <input type="hidden" name="action" value="delete">
-    <label class="check"><input type="checkbox" name="keep_history" value="1" checked> <?= e(t('Behåll patchhistoriken för avbockade servrar')) ?></label>
+    <label class="check"><input type="checkbox" name="keep_history" value="1" checked> <?= e(t('Behåll patchhistoriken för avbockade servrar och tjänster')) ?></label>
     <button class="btn btn-danger" type="submit"><?= e(t('Ta bort')) ?></button>
   </form>
 </details>

@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.02
+
+- New service inventory: services that need patching (e.g. SQL Server, IIS, nginx, backup agents) with version, type and notes, each linked to a server.
+- Services have their own "last patched" date and patch history; patching a service does not change the server's own date.
+- Patch schedules and checklists can include services. The server picker shows each server's services underneath, and ticking a server also ticks its services ("incl. services").
+- Checklists list services under their server; ticking a service saves it in the service's history.
+- Overview shows services that need patching; the servers list shows how many services each server has.
+- CSV import and export of services (hostname;service;version;type).
+- History can be filtered per service.
+
 ## 0.01
 
 First version.

@@ -166,6 +166,7 @@ Layout::header(t('Servrar'), 'servers.php');
       <th data-sort="text"><?= e(t('Operativsystem')) ?></th>
       <th data-sort="text"><?= e(t('Miljö')) ?></th>
       <th data-sort="date"><?= e(t('Senast patchad')) ?></th>
+      <th data-sort="text"><?= e(t('Tjänster')) ?></th>
       <th></th>
     </tr>
   </thead>
@@ -183,6 +184,9 @@ Layout::header(t('Servrar'), 'servers.php');
       <td data-value="<?= e($s['last_patched'] ?? '') ?>">
         <span class="age <?= $cls ?>"><?= e($s['last_patched'] ? fmt_date($s['last_patched']) : $age) ?></span>
         <?php if ($s['last_patched']): ?><span class="small muted"><?= e($age) ?></span><?php endif; ?>
+      </td>
+      <td data-value="<?= sprintf('%05d', (int) $s['service_count']) ?>">
+        <a href="<?= e(url('services.php?server=' . (int) $s['id'])) ?>"><?= (int) $s['service_count'] ?></a>
       </td>
       <td class="right nowrap">
         <a class="btn btn-small" href="<?= e(url('history.php?server=' . (int) $s['id'])) ?>"><?= e(t('Historik')) ?></a>
@@ -203,7 +207,7 @@ Layout::header(t('Servrar'), 'servers.php');
     </tr>
   <?php endforeach; ?>
   <?php if (!$servers): ?>
-    <tr><td colspan="6" class="muted center"><?= e(t('Inga servrar ännu.')) ?></td></tr>
+    <tr><td colspan="7" class="muted center"><?= e(t('Inga servrar ännu.')) ?></td></tr>
   <?php endif; ?>
   </tbody>
 </table>
@@ -229,12 +233,12 @@ Layout::header(t('Servrar'), 'servers.php');
       <label><?= e(t('Anteckningar')) ?><textarea name="notes" rows="3"></textarea></label>
       <label class="check"><input type="checkbox" name="active" value="1" checked> <?= e(t('Aktiv (visas i checklistor)')) ?></label>
       <div class="modal-actions">
-        <button class="btn btn-danger btn-left delete-server" type="button" data-show-if-id><?= e(t('Ta bort')) ?></button>
+        <button class="btn btn-danger btn-left delete-item" type="button" data-form="#delete-server-form" data-show-if-id><?= e(t('Ta bort')) ?></button>
         <button class="btn" type="button" data-close><?= e(t('Avbryt')) ?></button>
         <button class="btn btn-primary" type="submit"><?= e(t('Spara')) ?></button>
       </div>
     </form>
-    <form method="post" id="delete-server-form" class="confirm-form" hidden>
+    <form method="post" id="delete-server-form" hidden>
       <?= csrf_field() ?>
       <input type="hidden" name="action" value="delete">
       <input type="hidden" name="id" value="0">

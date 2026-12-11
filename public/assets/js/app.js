@@ -128,9 +128,9 @@
             }
         });
 
-        $('.delete-server').on('click', function () {
+        $('.delete-item').on('click', function () {
             var $m = $(this).closest('.modal');
-            var $f = $('#delete-server-form');
+            var $f = $($(this).data('form'));
             $f.find('input[name="id"]').val($m.find('form:first input[name="id"]').val());
             if (confirm(T('Är du säker?'))) {
                 $f.get(0).submit();
@@ -201,30 +201,53 @@
         /* ---------- Server picker ---------- */
         $('.picker').each(function () {
             var $p = $(this);
-            function count() {
-                var n = $p.find('input[type=checkbox]:checked').length;
-                $p.find('.picker-count').text(n + ' / ' + $p.find('input[type=checkbox]').length);
+            var $withServices = $p.find('.picker-with-services');
+
+            function includeServices() {
+                return !$withServices.length || $withServices.prop('checked');
             }
+
+            function count() {
+                var servers = $p.find('.pick-server:checked').length;
+                var services = $p.find('.pick-service:checked').length;
+                var text = servers + ' ' + T('servrar');
+                if ($p.find('.pick-service').length) {
+                    text += ' · ' + services + ' ' + T('tjänster');
+                }
+                $p.find('.picker-count').text(text);
+            }
+
+            function setGroup($groups, on) {
+                $groups.find('.pick-server').prop('checked', on);
+                if (!on || includeServices()) {
+                    $groups.find('.pick-service').prop('checked', on);
+                }
+                count();
+            }
+
             $p.find('.picker-filter').on('input', function () {
                 var q = $(this).val().toLowerCase();
-                $p.find('.picker-item').each(function () {
+                $p.find('.picker-group').each(function () {
                     $(this).toggleClass('hidden', String($(this).data('search')).indexOf(q) === -1);
                 });
             });
             $p.find('.picker-all').on('click', function () {
-                $p.find('.picker-item:not(.hidden) input').prop('checked', true);
-                count();
+                setGroup($p.find('.picker-group:not(.hidden)'), true);
             });
             $p.find('.picker-none').on('click', function () {
-                $p.find('.picker-item:not(.hidden) input').prop('checked', false);
-                count();
+                setGroup($p.find('.picker-group:not(.hidden)'), false);
             });
             $p.find('.picker-env').on('click', function () {
                 var env = String($(this).data('env'));
-                $p.find('.picker-item').filter(function () {
+                setGroup($p.find('.picker-group').filter(function () {
                     return String($(this).data('env')) === env;
-                }).find('input').prop('checked', true);
-                count();
+                }), true);
+            });
+            // Ticking a server also ticks its services (when "incl. services" is on).
+            $p.on('change', '.pick-server', function () {
+                if (includeServices()) {
+                    $(this).closest('.picker-group').find('.pick-service').prop('checked', this.checked);
+                }
             });
             $p.on('change', 'input', count);
             count();

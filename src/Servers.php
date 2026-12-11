@@ -3,13 +3,16 @@ declare(strict_types=1);
 
 final class Servers
 {
-    public const LAST_PATCHED_SQL = '(SELECT MAX(ph.patched_at) FROM patch_history ph WHERE ph.server_id = s.id)';
+    // Only the server's own patches; patches of its services are counted on each service.
+    public const LAST_PATCHED_SQL = '(SELECT MAX(ph.patched_at) FROM patch_history ph WHERE ph.server_id = s.id AND ph.service_id IS NULL)';
 
     public static function all(bool $activeOnly = false): array
     {
         $where = $activeOnly ? 'WHERE s.active = 1' : '';
         return Db::all(
-            'SELECT s.*, ' . self::LAST_PATCHED_SQL . " AS last_patched FROM servers s $where ORDER BY s.hostname"
+            'SELECT s.*, ' . self::LAST_PATCHED_SQL . ' AS last_patched,
+                    (SELECT COUNT(*) FROM services v WHERE v.server_id = s.id) AS service_count
+             FROM servers s ' . $where . ' ORDER BY s.hostname'
         );
     }
 

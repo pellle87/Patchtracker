@@ -13,29 +13,28 @@ if (is_post()) {
     $date = post_str('patch_date', 10);
     $scheduleId = post_int('schedule_id') ?: null;
     $serverIds = post_ids('servers');
+    $serviceIds = post_ids('services');
     if ($title === '' || !valid_date($date)) {
         flash('error', t('Titel och datum krävs.'));
         redirect('checklists.php?new=1');
     }
-    if (!$serverIds) {
-        flash('error', t('Välj minst en server.'));
+    if (!$serverIds && !$serviceIds) {
+        flash('error', t('Välj minst en server eller tjänst.'));
         redirect('checklists.php?new=1' . ($scheduleId ? '&schedule=' . $scheduleId . '&date=' . $date : ''));
     }
     if ($scheduleId && !Db::val('SELECT id FROM schedules WHERE id = ?', [$scheduleId])) {
         $scheduleId = null;
     }
-    $id = Db::tx(function () use ($title, $date, $scheduleId, $serverIds, $u) {
+    $id = Db::tx(function () use ($title, $date, $scheduleId, $serverIds, $serviceIds, $u) {
         Db::exec(
             'INSERT INTO checklists (schedule_id, title, patch_date, notes, created_by) VALUES (?, ?, ?, ?, ?)',
             [$scheduleId, $title, $date, post_str('notes', 5000), $u['id']]
         );
         $id = Db::lastId();
-        foreach ($serverIds as $sid) {
-            Db::exec('INSERT IGNORE INTO checklist_items (checklist_id, server_id) SELECT ?, id FROM servers WHERE id = ?', [$id, $sid]);
-        }
+        Checklists::addItems($id, $serverIds, $serviceIds);
         return $id;
     });
-    audit('checklist_created', $title . ' (' . count($serverIds) . ')');
+    audit('checklist_created', $title . ' (' . count($serverIds) . '+' . count($serviceIds) . ')');
     flash('success', t('Checklistan skapades.'));
     redirect('checklist.php?id=' . $id);
 }
@@ -54,6 +53,10 @@ if ($canEdit && isset($_GET['new'])) {
     $servers = Servers::all(true);
     $selected = $schedule
         ? array_map('intval', array_column(Db::all('SELECT server_id FROM schedule_servers WHERE schedule_id = ?', [$schedule['id']]), 'server_id'))
+        : [];
+    $servicesByServer = Services::byServer();
+    $selectedServices = $schedule
+        ? array_map('intval', array_column(Db::all('SELECT service_id FROM schedule_services WHERE schedule_id = ?', [$schedule['id']]), 'service_id'))
         : [];
     $schedules = Db::all('SELECT id, name FROM schedules WHERE active = 1 ORDER BY name');
     $title = ($schedule ? $schedule['name'] : t('Patchning')) . ' ' . $date;
@@ -76,7 +79,7 @@ if ($canEdit && isset($_GET['new'])) {
     </label>
   </div>
   <label><?= e(t('Anteckningar')) ?><textarea name="notes" rows="2"></textarea></label>
-  <h2><?= e(t('Välj servrar som ska patchas')) ?></h2>
+  <h2><?= e(t('Välj servrar och tjänster som ska patchas')) ?></h2>
   <?php include __DIR__ . '/../src/partials/server_picker.php'; ?>
   <div class="form-actions">
     <a class="btn" href="<?= e(url('checklists.php')) ?>"><?= e(t('Avbryt')) ?></a>

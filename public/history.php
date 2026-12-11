@@ -23,6 +23,7 @@ if (is_post()) {
 }
 
 $serverId = get_int('server');
+$serviceId = get_int('service');
 $from = get_str('from', 10);
 $to = get_str('to', 10);
 $q = get_str('q', 100);
@@ -33,6 +34,10 @@ if ($serverId) {
     $where[] = 'ph.server_id = ?';
     $params[] = $serverId;
 }
+if ($serviceId) {
+    $where[] = 'ph.service_id = ?';
+    $params[] = $serviceId;
+}
 if (valid_date($from)) {
     $where[] = 'ph.patched_at >= ?';
     $params[] = $from . ' 00:00:00';
@@ -42,15 +47,17 @@ if (valid_date($to)) {
     $params[] = $to . ' 23:59:59';
 }
 if ($q !== '') {
-    $where[] = '(s.hostname LIKE ? OR s.ip LIKE ? OR ph.note LIKE ?)';
+    $where[] = '(s.hostname LIKE ? OR s.ip LIKE ? OR ph.note LIKE ? OR v.name LIKE ?)';
     $like = '%' . addcslashes($q, '%_\\') . '%';
-    array_push($params, $like, $like, $like);
+    array_push($params, $like, $like, $like, $like);
 }
 $sqlWhere = $where ? 'WHERE ' . implode(' AND ', $where) : '';
 $rows = Db::all(
-    "SELECT ph.*, s.hostname, s.ip, s.os, us.display_name AS user_name, c.title AS checklist_title
+    "SELECT ph.*, s.hostname, s.ip, s.os, v.name AS service_name, v.version AS service_version,
+            us.display_name AS user_name, c.title AS checklist_title
      FROM patch_history ph
      JOIN servers s ON s.id = ph.server_id
+     LEFT JOIN services v ON v.id = ph.service_id
      LEFT JOIN users us ON us.id = ph.user_id
      LEFT JOIN checklists c ON c.id = ph.checklist_id
      $sqlWhere
@@ -64,9 +71,9 @@ if (get_str('export') === 'csv') {
     header('Content-Disposition: attachment; filename="patch-history-' . date('Ymd') . '.csv"');
     $out = fopen('php://output', 'w');
     fwrite($out, "\xEF\xBB\xBF");
-    fputcsv($out, ['patched_at', 'hostname', 'ip', 'os', 'user', 'checklist', 'note'], ';');
+    fputcsv($out, ['patched_at', 'hostname', 'service', 'ip', 'os', 'user', 'checklist', 'note'], ';');
     foreach ($rows as $r) {
-        $row = [$r['patched_at'], $r['hostname'], $r['ip'], $r['os'], $r['user_name'] ?? '', $r['checklist_title'] ?? '', $r['note']];
+        $row = [$r['patched_at'], $r['hostname'], $r['service_name'] ?? '', $r['ip'], $r['os'], $r['user_name'] ?? '', $r['checklist_title'] ?? '', $r['note']];
         $row = array_map(fn($v) => preg_match('/^[=+\-@\t\r]/', (string) $v) ? "'" . $v : $v, $row);
         fputcsv($out, $row, ';');
     }
@@ -74,7 +81,10 @@ if (get_str('export') === 'csv') {
     exit;
 }
 
-$server = $serverId ? Db::row('SELECT * FROM servers WHERE id = ?', [$serverId]) : null;
+$server = $serverId ? Db::row('SELECT s.*, ' . Servers::LAST_PATCHED_SQL . ' AS last_patched FROM servers s WHERE s.id = ?', [$serverId]) : null;
+$service = $serviceId
+    ? Db::row('SELECT v.*, s.hostname, ' . Services::LAST_PATCHED_SQL . ' AS last_patched FROM services v JOIN servers s ON s.id = v.server_id WHERE v.id = ?', [$serviceId])
+    : null;
 $allServers = Db::all('SELECT id, hostname FROM servers ORDER BY hostname');
 $qs = $_SERVER['QUERY_STRING'] ?? '';
 $canEdit = has_role('operator');
@@ -82,13 +92,15 @@ $canEdit = has_role('operator');
 Layout::header(t('Historik'), 'history.php');
 ?>
 <div class="page-head">
-  <h1><?= e($server ? t('Historik för {h}', ['h' => $server['hostname']]) : t('Patchhistorik')) ?></h1>
+  <h1><?= e($service
+      ? t('Historik för {h}', ['h' => Services::label($service) . ' – ' . $service['hostname']])
+      : ($server ? t('Historik för {h}', ['h' => $server['hostname']]) : t('Patchhistorik'))) ?></h1>
   <div class="actions">
-    <a class="btn" href="?<?= e(http_build_query(array_filter(['server' => $serverId ?: null, 'from' => $from, 'to' => $to, 'q' => $q, 'export' => 'csv']))) ?>"><?= e(t('Exportera CSV')) ?></a>
+    <a class="btn" href="?<?= e(http_build_query(array_filter(['server' => $serverId ?: null, 'service' => $serviceId ?: null, 'from' => $from, 'to' => $to, 'q' => $q, 'export' => 'csv']))) ?>"><?= e(t('Exportera CSV')) ?></a>
   </div>
 </div>
 
-<?php if ($server): [$cls, $age] = Servers::ageStatus($rows[0]['patched_at'] ?? null); ?>
+<?php if ($server): [$cls, $age] = Servers::ageStatus($server['last_patched']); ?>
 <div class="card">
   <div class="grid4">
     <div><span class="label"><?= e(t('IP-adress')) ?></span><span class="mono"><?= e($server['ip'] ?: '–') ?></span></div>
@@ -97,6 +109,19 @@ Layout::header(t('Historik'), 'history.php');
     <div><span class="label"><?= e(t('Senast patchad')) ?></span><span class="age <?= $cls ?>"><?= e($age) ?></span></div>
   </div>
   <?php if ($server['notes']): ?><p class="mt"><?= nl2br(e($server['notes'])) ?></p><?php endif; ?>
+  <p class="small muted mt"><?= e(t('Listan visar både serverns egna patchar och dess tjänster.')) ?>
+    <a href="<?= e(url('services.php?server=' . (int) $server['id'])) ?>"><?= e(t('Visa tjänster')) ?></a></p>
+</div>
+<?php endif; ?>
+<?php if ($service): [$cls, $age] = Servers::ageStatus($service['last_patched']); ?>
+<div class="card">
+  <div class="grid4">
+    <div><span class="label"><?= e(t('Server')) ?></span><a href="?server=<?= (int) $service['server_id'] ?>"><?= e($service['hostname']) ?></a></div>
+    <div><span class="label"><?= e(t('Version')) ?></span><?= e($service['version'] ?: '–') ?></div>
+    <div><span class="label"><?= e(t('Typ')) ?></span><?= e($service['category'] ?: '–') ?></div>
+    <div><span class="label"><?= e(t('Senast patchad')) ?></span><span class="age <?= $cls ?>"><?= e($age) ?></span></div>
+  </div>
+  <?php if ($service['notes']): ?><p class="mt"><?= nl2br(e($service['notes'])) ?></p><?php endif; ?>
 </div>
 <?php endif; ?>
 
@@ -121,7 +146,7 @@ Layout::header(t('Historik'), 'history.php');
     <tr>
       <th><?= e(t('Patchad')) ?></th>
       <th><?= e(t('Server')) ?></th>
-      <th><?= e(t('Operativsystem')) ?></th>
+      <th><?= e(t('Tjänst')) ?></th>
       <th><?= e(t('Av')) ?></th>
       <th><?= e(t('Checklista')) ?></th>
       <th><?= e(t('Notering')) ?></th>
@@ -133,7 +158,13 @@ Layout::header(t('Historik'), 'history.php');
     <tr>
       <td class="nowrap"><?= e(fmt_date($r['patched_at'], true)) ?></td>
       <td><a href="?server=<?= (int) $r['server_id'] ?>"><?= e($r['hostname']) ?></a> <span class="small muted mono"><?= e($r['ip']) ?></span></td>
-      <td><?= e($r['os']) ?></td>
+      <td>
+        <?php if ($r['service_id']): ?>
+          <a href="?service=<?= (int) $r['service_id'] ?>"><?= e(trim(($r['service_name'] ?? '') . ' ' . ($r['service_version'] ?? ''))) ?></a>
+        <?php else: ?>
+          <span class="muted"><?= e(t('Servern')) ?> · <?= e($r['os']) ?></span>
+        <?php endif; ?>
+      </td>
       <td><?= e($r['user_name'] ?? '–') ?></td>
       <td>
         <?php if ($r['checklist_id']): ?>
@@ -159,7 +190,7 @@ Layout::header(t('Historik'), 'history.php');
     </tr>
   <?php endforeach; ?>
   <?php if (!$rows): ?>
-    <tr><td colspan="7" class="muted center"><?= e(t('Ingen historik.')) ?></td></tr>
+    <tr><td colspan="8" class="muted center"><?= e(t('Ingen historik.')) ?></td></tr>
   <?php endif; ?>
   </tbody>
 </table>

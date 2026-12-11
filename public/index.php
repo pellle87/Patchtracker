@@ -26,11 +26,19 @@ $worst = array_filter($servers, fn($s) => $s['last_patched'] === null || days_si
 usort($worst, fn($a, $b) => strcmp((string) $a['last_patched'], (string) $b['last_patched']));
 $worst = array_slice($worst, 0, 10);
 
+$services = Services::all(true);
+$svcOverdue = array_filter($services, fn($v) => $v['last_patched'] === null || days_since($v['last_patched']) > $warn);
+usort($svcOverdue, fn($a, $b) => strcmp((string) $a['last_patched'], (string) $b['last_patched']));
+$svcOverdueCount = count($svcOverdue);
+$svcOverdue = array_slice($svcOverdue, 0, 10);
+
 // Upcoming patch days from all active schedules (next 60 days).
 $today = new DateTimeImmutable('today');
 $until = $today->modify('+60 days');
 $upcoming = [];
-foreach (Db::all('SELECT sc.*, (SELECT COUNT(*) FROM schedule_servers ss WHERE ss.schedule_id = sc.id) AS server_count FROM schedules sc WHERE active = 1') as $sc) {
+foreach (Db::all('SELECT sc.*, (SELECT COUNT(*) FROM schedule_servers ss WHERE ss.schedule_id = sc.id) AS server_count,
+        (SELECT COUNT(*) FROM schedule_services sv WHERE sv.schedule_id = sc.id) AS service_count
+        FROM schedules sc WHERE active = 1') as $sc) {
     foreach (Schedule::occurrences($sc, $today, 5, $until) as $d) {
         $upcoming[] = ['date' => $d, 'schedule' => $sc];
     }
@@ -60,6 +68,10 @@ Layout::header(t('Översikt'), 'index.php');
   <div class="stat stat-ok"><span class="stat-num"><?= $ok ?></span><span class="stat-label"><?= e(t('Patchade senaste {n} dagarna', ['n' => $warn])) ?></span></div>
   <div class="stat stat-bad"><span class="stat-num"><?= $overdue ?></span><span class="stat-label"><?= e(t('Försenade')) ?></span></div>
   <div class="stat stat-warn"><span class="stat-num"><?= $never ?></span><span class="stat-label"><?= e(t('Aldrig patchade')) ?></span></div>
+  <a class="stat <?= $svcOverdueCount ? 'stat-bad' : 'stat-ok' ?>" href="<?= e(url('services.php')) ?>">
+    <span class="stat-num"><?= $svcOverdueCount ?><span class="stat-of"> / <?= count($services) ?></span></span>
+    <span class="stat-label"><?= e(t('Tjänster som behöver patchas')) ?></span>
+  </a>
 </div>
 
 <div class="grid2">
@@ -77,7 +89,7 @@ Layout::header(t('Översikt'), 'index.php');
         <li>
           <span class="date"><?= e($up['date']) ?></span>
           <span class="grow"><?= e($sc['name']) ?>
-            <span class="small muted"><?= $diff === 0 ? e(t('idag')) : e(t('om {n} d', ['n' => $diff])) ?> · <?= e(t('{n} servrar', ['n' => (int) $sc['server_count']])) ?></span>
+            <span class="small muted"><?= $diff === 0 ? e(t('idag')) : e(t('om {n} d', ['n' => $diff])) ?> · <?= e(t('{n} servrar', ['n' => (int) $sc['server_count']])) ?><?php if ($sc['service_count']): ?>, <?= e(t('{n} tjänster', ['n' => (int) $sc['service_count']])) ?><?php endif; ?></span>
           </span>
           <?php if ($cl): ?>
             <a class="btn btn-small" href="<?= e(url('checklist.php?id=' . (int) $cl['id'])) ?>"><?= e(t('Checklista')) ?></a>
@@ -128,5 +140,30 @@ Layout::header(t('Översikt'), 'index.php');
   </table>
   <?php endif; ?>
 </div>
+<?php if ($services): ?>
+<div class="card">
+  <h2><?= e(t('Tjänster som behöver patchas')) ?></h2>
+  <?php if (!$svcOverdue): ?>
+    <p class="muted"><?= e(t('Alla aktiva tjänster är patchade inom {n} dagar. 👍', ['n' => $warn])) ?></p>
+  <?php else: ?>
+  <table class="table compact">
+    <thead><tr><th><?= e(t('Tjänst')) ?></th><th><?= e(t('Version')) ?></th><th><?= e(t('Server')) ?></th><th><?= e(t('Senast patchad')) ?></th></tr></thead>
+    <tbody>
+    <?php foreach ($svcOverdue as $v): [$cls, $age] = Servers::ageStatus($v['last_patched']); ?>
+      <tr>
+        <td><a href="<?= e(url('history.php?service=' . (int) $v['id'])) ?>"><?= e($v['name']) ?></a></td>
+        <td><?= e($v['version']) ?></td>
+        <td><?= e($v['hostname']) ?></td>
+        <td>
+          <span class="age <?= $cls ?>"><?= e($v['last_patched'] ? fmt_date($v['last_patched']) : $age) ?></span>
+          <?php if ($v['last_patched']): ?><span class="small muted"><?= e($age) ?></span><?php endif; ?>
+        </td>
+      </tr>
+    <?php endforeach; ?>
+    </tbody>
+  </table>
+  <?php endif; ?>
+</div>
+<?php endif; ?>
 <?php
 Layout::footer();

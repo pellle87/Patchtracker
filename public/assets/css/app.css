@@ -180,11 +180,13 @@ tr.clickable { cursor: pointer; }
 .age-never { color: var(--muted); }
 
 /* Stats */
-.stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; margin-bottom: 16px; }
+.stats { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 16px; margin-bottom: 16px; }
 .stat { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px 18px; color: var(--text); }
 .stat:hover { text-decoration: none; }
 .stat-num { display: block; font-size: 30px; font-weight: 700; line-height: 1.1; }
 .stat-label { color: var(--muted); font-size: 12.5px; }
+.stat-of { font-size: 16px; color: var(--muted); font-weight: 500; }
+.indent-service { padding-left: 28px !important; }
 .stat-ok .stat-num { color: var(--ok); }
 .stat-bad .stat-num { color: var(--bad); }
 .stat-warn .stat-num { color: var(--warn); }
@@ -225,7 +227,17 @@ tr.clickable { cursor: pointer; }
 .picker-item { display: grid; grid-template-columns: 24px minmax(140px, 1.4fr) 120px 1.2fr 100px 110px; gap: 8px; align-items: center; margin: 0; padding: 7px 10px; border-bottom: 1px solid var(--border); color: var(--text); font-size: 13.5px; cursor: pointer; }
 .picker-item:last-child { border-bottom: 0; }
 .picker-item:hover { background: rgba(255,255,255,.03); }
-.picker-item.hidden { display: none; }
+.picker-group.hidden { display: none; }
+.picker-group { border-bottom: 1px solid var(--border); }
+.picker-group:last-child { border-bottom: 0; }
+.picker-group .picker-item { border-bottom: 0; }
+.picker-item.service { font-size: 13px; background: rgba(255,255,255,.015); }
+.picker-item.service .pi-name { padding-left: 18px; }
+.picker-item.service .pi-name { font-weight: 500; color: #c9d4e0; }
+.picker-item.picker-head { cursor: default; opacity: .75; }
+.picker-toggle { margin: 0 0 0 6px; font-size: 12.5px; color: var(--muted); }
+.picker-empty { padding: 10px; margin: 0; }
+.kind { display: inline-block; font-size: 11px; padding: 0 6px; border-radius: 4px; background: rgba(56,189,248,.12); color: #7dd3fc; margin-left: 4px; vertical-align: 1px; }
 .pi-name { font-weight: 600; }
 .pi-meta { color: var(--muted); font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 

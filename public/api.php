@@ -14,8 +14,9 @@ $action = post_str('action', 30);
 /** Loads an item that belongs to an open checklist. */
 $loadItem = function (int $itemId): array {
     $item = Db::row(
-        'SELECT ci.*, c.status, c.title, s.hostname FROM checklist_items ci
+        'SELECT ci.*, c.status, c.title, s.hostname, v.name AS service_name FROM checklist_items ci
          JOIN checklists c ON c.id = ci.checklist_id JOIN servers s ON s.id = ci.server_id
+         LEFT JOIN services v ON v.id = ci.service_id
          WHERE ci.id = ?',
         [$itemId]
     );
@@ -44,8 +45,8 @@ switch ($action) {
             $cur = Db::row('SELECT done, history_id FROM checklist_items WHERE id = ? FOR UPDATE', [$item['id']]);
             if ($done && !(int) $cur['done']) {
                 Db::exec(
-                    'INSERT INTO patch_history (server_id, patched_at, user_id, checklist_id, note) VALUES (?, NOW(), ?, ?, ?)',
-                    [$item['server_id'], $u['id'], $item['checklist_id'], $item['note']]
+                    'INSERT INTO patch_history (server_id, service_id, patched_at, user_id, checklist_id, note) VALUES (?, ?, NOW(), ?, ?, ?)',
+                    [$item['server_id'], $item['service_id'], $u['id'], $item['checklist_id'], $item['note']]
                 );
                 $hid = Db::lastId();
                 Db::exec(
@@ -63,7 +64,8 @@ switch ($action) {
             }
             return Db::row('SELECT done, done_at FROM checklist_items WHERE id = ?', [$item['id']]);
         });
-        audit($done ? 'patched' : 'patch_undone', $item['hostname'] . ' / ' . $item['title']);
+        $what = $item['service_name'] ? $item['service_name'] . ' @ ' . $item['hostname'] : $item['hostname'];
+        audit($done ? 'patched' : 'patch_undone', $what . ' / ' . $item['title']);
         json_out([
             'ok' => true,
             'done' => (int) $result['done'] === 1,

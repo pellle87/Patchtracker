@@ -1,4 +1,4 @@
--- PatchTracker database schema
+-- PatchTracker database schema (MariaDB)
 -- Kept up to date with the latest version. Migrations in sql/migrations/
 -- only add what is missing, so they are safe to run against any version.
 
@@ -56,6 +56,20 @@ CREATE TABLE IF NOT EXISTS servers (
     UNIQUE KEY uq_servers_hostname (hostname)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+CREATE TABLE IF NOT EXISTS services (
+    id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    server_id INT UNSIGNED NOT NULL,
+    name VARCHAR(190) NOT NULL,
+    version VARCHAR(100) NOT NULL DEFAULT '',
+    category VARCHAR(100) NOT NULL DEFAULT '',
+    notes TEXT NULL,
+    active TINYINT(1) NOT NULL DEFAULT 1,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME NULL,
+    UNIQUE KEY uq_services_server_name (server_id, name),
+    CONSTRAINT fk_services_server FOREIGN KEY (server_id) REFERENCES servers (id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 CREATE TABLE IF NOT EXISTS schedules (
     id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
     name VARCHAR(190) NOT NULL,
@@ -80,6 +94,14 @@ CREATE TABLE IF NOT EXISTS schedule_servers (
     CONSTRAINT fk_ss_server FOREIGN KEY (server_id) REFERENCES servers (id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+CREATE TABLE IF NOT EXISTS schedule_services (
+    schedule_id INT UNSIGNED NOT NULL,
+    service_id INT UNSIGNED NOT NULL,
+    PRIMARY KEY (schedule_id, service_id),
+    CONSTRAINT fk_ssv_schedule FOREIGN KEY (schedule_id) REFERENCES schedules (id) ON DELETE CASCADE,
+    CONSTRAINT fk_ssv_service FOREIGN KEY (service_id) REFERENCES services (id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 CREATE TABLE IF NOT EXISTS checklists (
     id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
     schedule_id INT UNSIGNED NULL,
@@ -98,12 +120,14 @@ CREATE TABLE IF NOT EXISTS checklists (
 CREATE TABLE IF NOT EXISTS patch_history (
     id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
     server_id INT UNSIGNED NOT NULL,
+    service_id INT UNSIGNED NULL,
     patched_at DATETIME NOT NULL,
     user_id INT UNSIGNED NULL,
     checklist_id INT UNSIGNED NULL,
     note VARCHAR(500) NOT NULL DEFAULT '',
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     KEY idx_ph_server (server_id, patched_at),
+    KEY idx_ph_service (service_id, patched_at),
     CONSTRAINT fk_ph_server FOREIGN KEY (server_id) REFERENCES servers (id) ON DELETE CASCADE,
     CONSTRAINT fk_ph_user FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE SET NULL,
     CONSTRAINT fk_ph_checklist FOREIGN KEY (checklist_id) REFERENCES checklists (id) ON DELETE SET NULL
@@ -113,12 +137,14 @@ CREATE TABLE IF NOT EXISTS checklist_items (
     id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
     checklist_id INT UNSIGNED NOT NULL,
     server_id INT UNSIGNED NOT NULL,
+    service_id INT UNSIGNED NULL,
+    item_key VARCHAR(20) NOT NULL DEFAULT '',
     done TINYINT(1) NOT NULL DEFAULT 0,
     done_at DATETIME NULL,
     done_by INT UNSIGNED NULL,
     history_id INT UNSIGNED NULL,
     note VARCHAR(500) NOT NULL DEFAULT '',
-    UNIQUE KEY uq_ci (checklist_id, server_id),
+    UNIQUE KEY uq_ci_item (checklist_id, item_key),
     CONSTRAINT fk_ci_checklist FOREIGN KEY (checklist_id) REFERENCES checklists (id) ON DELETE CASCADE,
     CONSTRAINT fk_ci_server FOREIGN KEY (server_id) REFERENCES servers (id) ON DELETE CASCADE,
     CONSTRAINT fk_ci_user FOREIGN KEY (done_by) REFERENCES users (id) ON DELETE SET NULL,
@@ -144,4 +170,4 @@ CREATE TABLE IF NOT EXISTS login_attempts (
     KEY idx_la_user (username, created_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-INSERT IGNORE INTO settings (k, v) VALUES ('db_version', '0.01');
+INSERT IGNORE INTO settings (k, v) VALUES ('db_version', '0.02');

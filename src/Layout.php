@@ -34,6 +34,7 @@ final class Layout
   <nav class="mainnav">
     <?= self::link('index.php', t('Översikt'), $active) ?>
     <?= self::link('servers.php', t('Servrar'), $active) ?>
+    <?= self::link('services.php', t('Tjänster'), $active) ?>
     <?= self::link('schedules.php', t('Patchscheman'), $active) ?>
     <?= self::link('checklists.php', t('Checklistor'), $active) ?>
     <?= self::link('history.php', t('Historik'), $active) ?>

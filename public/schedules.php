@@ -28,11 +28,12 @@ if (is_post()) {
             'active' => isset($_POST['active']) ? 1 : 0,
         ];
         $serverIds = post_ids('servers');
+        $serviceIds = post_ids('services');
         if ($d['name'] === '' || !valid_date($d['start_date'])) {
             flash('error', t('Namn och startdatum krävs.'));
             redirect('schedules.php?edit=' . $id);
         }
-        Db::tx(function () use (&$id, $d, $serverIds) {
+        Db::tx(function () use (&$id, $d, $serverIds, $serviceIds) {
             if ($id > 0) {
                 Db::exec(
                     'UPDATE schedules SET name=?, description=?, recurrence=?, interval_n=?, weekday=?, nth=?, day_of_month=?,
@@ -50,6 +51,10 @@ if (is_post()) {
             Db::exec('DELETE FROM schedule_servers WHERE schedule_id = ?', [$id]);
             foreach ($serverIds as $sid) {
                 Db::exec('INSERT IGNORE INTO schedule_servers (schedule_id, server_id) SELECT ?, id FROM servers WHERE id = ?', [$id, $sid]);
+            }
+            Db::exec('DELETE FROM schedule_services WHERE schedule_id = ?', [$id]);
+            foreach ($serviceIds as $vid) {
+                Db::exec('INSERT IGNORE INTO schedule_services (schedule_id, service_id) SELECT ?, id FROM services WHERE id = ?', [$id, $vid]);
             }
         });
         audit('schedule_saved', $d['name']);
@@ -80,7 +85,9 @@ if ($canEdit && (isset($_GET['new']) || get_int('edit') > 0)) {
         'nth' => 2, 'day_of_month' => 1, 'offset_days' => 0, 'start_date' => date('Y-m-d'), 'time_of_day' => null, 'active' => 1,
     ];
     $selected = $id ? array_map('intval', array_column(Db::all('SELECT server_id FROM schedule_servers WHERE schedule_id = ?', [$id]), 'server_id')) : [];
+    $selectedServices = $id ? array_map('intval', array_column(Db::all('SELECT service_id FROM schedule_services WHERE schedule_id = ?', [$id]), 'service_id')) : [];
     $servers = Servers::all(true);
+    $servicesByServer = Services::byServer();
 
     Layout::header($id ? t('Redigera schema') : t('Nytt schema'), 'schedules.php');
     ?>
@@ -133,7 +140,7 @@ if ($canEdit && (isset($_GET['new']) || get_int('edit') > 0)) {
   </fieldset>
 
   <fieldset>
-    <legend><?= e(t('Servrar som ingår i schemat')) ?></legend>
+    <legend><?= e(t('Servrar och tjänster som ingår i schemat')) ?></legend>
     <p class="small muted"><?= e(t('Förvalda när du skapar en checklista för en patchdag. Du kan alltid ändra urvalet i checklistan.')) ?></p>
     <?php include __DIR__ . '/../src/partials/server_picker.php'; ?>
   </fieldset>
@@ -159,7 +166,8 @@ if ($canEdit && (isset($_GET['new']) || get_int('edit') > 0)) {
 
 /* ---------- List ---------- */
 $schedules = Db::all(
-    'SELECT sc.*, (SELECT COUNT(*) FROM schedule_servers ss WHERE ss.schedule_id = sc.id) AS server_count
+    'SELECT sc.*, (SELECT COUNT(*) FROM schedule_servers ss WHERE ss.schedule_id = sc.id) AS server_count,
+            (SELECT COUNT(*) FROM schedule_services sv WHERE sv.schedule_id = sc.id) AS service_count
      FROM schedules sc ORDER BY sc.active DESC, sc.name'
 );
 $today = new DateTimeImmutable('today');
@@ -186,7 +194,7 @@ Layout::header(t('Patchscheman'), 'schedules.php');
       <h2><?= e($s['name']) ?></h2>
       <?php if (!$s['active']): ?><span class="pill"><?= e(t('Inaktivt')) ?></span><?php endif; ?>
     </div>
-    <p class="muted"><?= e(Schedule::describe($s)) ?> · <?= e(t('{n} servrar', ['n' => (int) $s['server_count']])) ?></p>
+    <p class="muted"><?= e(Schedule::describe($s)) ?> · <?= e(t('{n} servrar', ['n' => (int) $s['server_count']])) ?><?php if ($s['service_count']): ?>, <?= e(t('{n} tjänster', ['n' => (int) $s['service_count']])) ?><?php endif; ?></p>
     <?php if ($s['description']): ?><p><?= nl2br(e($s['description'])) ?></p><?php endif; ?>
     <?php if ($dates): ?>
       <h3><?= e(t('Kommande patchdagar')) ?></h3>

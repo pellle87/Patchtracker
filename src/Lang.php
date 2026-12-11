@@ -57,7 +57,7 @@ final class Lang
             'Sparat', 'Något gick fel', 'Är du säker?', 'Ta bort', 'Avbryt', 'Spara',
             'Passkey registrerad', 'Passkeys stöds inte av den här webbläsaren.',
             'Namn på passkey', 'Patchad', 'Ej patchad', 'Laddar…', 'Ingen träff',
-            'Markera alla', 'Avmarkera alla',
+            'Markera alla', 'Avmarkera alla', 'servrar', 'tjänster',
         ];
         $out = [];
         foreach ($keys as $k) {

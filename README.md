@@ -12,13 +12,19 @@ Built with PHP, MariaDB, HTML, JavaScript and jQuery. Swedish and English UI.
 |---|---|
 | ![Checklist](screenshots/checklist.png) | ![Servers](screenshots/servers.png) |
 
+| Services | Schedule with servers and services |
+|---|---|
+| ![Services](screenshots/services.png) | ![Schedule](screenshots/schedule.png) |
+
 ## Features
 
 - **Inventory** – hostname, IP, operating system, environment, notes and *last patched*, colour-coded by age.
   CSV import and export.
+- **Services** – software that is patched on its own (SQL Server, IIS, nginx, agents…), linked to a server,
+  with version, type and its own *last patched* date. CSV import and export.
 - **Patch schedules** – nth weekday of the month (e.g. second Tuesday + offset days), day of month,
-  weekly or once. Each schedule has a default set of servers.
-- **Checklists** – create one for an upcoming patch day, choose the servers, tick them off as you go.
+  weekly or once. Each schedule has a default set of servers and services.
+- **Checklists** – create one for an upcoming patch day, choose servers and services, tick them off as you go.
   Ticking writes a history entry; unticking removes it. Mark the checklist completed when done.
 - **History** – per server or for everything, filter by date, export CSV. Patches made outside a checklist can be recorded manually.
 - **Users and roles** – administrator, operator (manages servers, schedules and checklists) and read-only.
@@ -104,7 +110,7 @@ from private networks automatically.
 
 ## Install on a web server
 
-Requirements: PHP 8.2+ with `pdo_mysql`, `curl`, `mbstring`, `sodium`, `zip`, `openssl`; MariaDB 10.6+ (or MySQL 8).
+Requirements: PHP 8.2+ with `pdo_mysql`, `curl`, `mbstring`, `sodium`, `zip`, `openssl`; MariaDB 10.6+.
 OpenSSL 3.5+ on the server lets the updater also verify the ML-DSA-65 signature.
 
 1. Download `PatchTracker_<version>.zip` from [Releases](https://github.com/pellle87/patchtracker/releases) and unzip it.
