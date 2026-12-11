@@ -150,4 +150,4 @@ Release a version: bump `VERSION`, add a `## <version>` section to `CHANGELOG.md
 
 ## License
 
-See [LICENSE](LICENSE).
+[AGPL-3.0](LICENSE).
