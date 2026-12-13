@@ -102,6 +102,8 @@ docker run -d --name patchtracker -p 8080:80 \
   ghcr.io/pellle87/patchtracker:latest
 ```
 
+The image is published to GitHub Container Registry (`ghcr.io/pellle87/patchtracker`) and to Docker Hub (`patchtracker`), with the tags `<version>` and `latest`.
+
 **Update:** `docker compose pull && docker compose up -d`. The database is migrated when the container starts.
 The volume `/data` holds the encryption key for stored secrets – back it up together with the database.
 
