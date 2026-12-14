@@ -25,6 +25,7 @@ services:
       retries: 12
 
   web:
+    # Also on Docker Hub: pellle87/patchtracker:${PATCHTRACKER_TAG:-latest}
     image: ghcr.io/pellle87/patchtracker:${PATCHTRACKER_TAG:-latest}
     restart: unless-stopped
     depends_on:
